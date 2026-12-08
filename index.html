@@ -4,6 +4,35 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#252824">
 <title>Under Construction · Interactive Sign</title>
+
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-RSVR6Y389R"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+
+  (() => {
+    const id = 'G-RSVR6Y389R';
+    const template = 'home'; // Use 'not_found' in 404.html.
+    const url = new URL(window.location.href);
+
+    gtag('js', new Date());
+    gtag('config', id, {
+      send_page_view: false,
+      page_location: url.origin + url.pathname,
+      page_referrer: document.referrer
+        ? new URL(document.referrer).origin
+        : '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+
+    gtag('event', 'page_view');
+    if (template === 'not_found' && url.pathname !== '/404.html') {
+      gtag('event', 'route_not_found');
+    }
+  })();
+</script>
+	
   <link rel="icon" href="/under-construction-sign.png" type="image/png" sizes="512x512">
   <link rel="icon" href="/under-construction-sign.svg" type="image/svg+xml" sizes="any">
 <style>
