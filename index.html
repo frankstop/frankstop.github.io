@@ -79,7 +79,7 @@ footer.controls-idle .dock{pointer-events:none}
 </style>
 </head>
 <body><main aria-label="Under construction sign viewer">
-<canvas id="scene" tabindex="0" aria-label="Interactive 3D construction sign with a person working at a computer, surrounded by green digital rain. Drag to orbit, scroll or pinch to zoom, and tap the sign to make it flex." aria-describedby="keys"></canvas>
+<canvas id="scene" tabindex="0" aria-label="Interactive 3D construction sign with a person working at a computer, flanked by a menorah, dreidel, Christmas tree and gifts in green digital rain. Drag to orbit, scroll or pinch to zoom, and tap the sign to make it flex." aria-describedby="keys"></canvas>
 <span class="sr" id="keys">Keyboard controls: use the arrow keys to rotate, plus and minus to zoom, Space to tap the sign, and Home to reset the view.</span>
 </main>
 <footer>
@@ -4237,6 +4237,249 @@ for(const side of [-1,1]){
   const s=new T.Shape();s.moveTo(0,0);s.lineTo(side*.057,0);s.lineTo(0,.086);s.closePath();
   mesh(stand,new T.ExtrudeGeometry(s,{depth:.005,bevelEnabled:false}),brackets,side*.040,.024,-.065);
 }
+
+// Static holiday models share the sign's lighting, but never inherit its knock.
+function buildHolidayScene() {
+  const tau = Math.PI * 2;
+  const V = T.Vector3;
+  const group = (parent, name) => {
+    const child = new T.Group();
+    child.name = name;
+    parent.add(child);
+    return child;
+  };
+  const display = group(scene, 'Holiday display');
+  const left = group(display, 'Hanukkah');
+  const tree = group(display, 'Christmas tree and gifts');
+  const material = (color, metalness, roughness, glow = 0) =>
+    new T.MeshStandardMaterial({color, metalness, roughness, emissive:color, emissiveIntensity:glow});
+  const gold = material(0xffbb44, .72, .24, .16);
+  const brass = material(0xe48826, .68, .3, .08);
+  const blue = material(0x125bdc, .42, .22, .32);
+  const navy = material(0x092974, .32, .32, .18);
+  const ivory = material(0xffedce, .02, .56, .14);
+  const red = material(0xd90727, .32, .28, .22);
+  const light = new T.MeshBasicMaterial({color:0xfff5bc, toneMapped:false});
+
+  // A grid can follow either a curved branch or a strip of ribbon.
+  function grid(parent, mat, columns, rows, point) {
+    const geo = new T.PlaneGeometry(1, 1, columns, rows);
+    const positions = geo.attributes.position;
+    for (let j=0; j<=rows; j++) for (let i=0; i<=columns; i++) {
+      const p = point(i/columns, j/rows);
+      positions.setXYZ(j*(columns+1)+i, p.x, p.y, p.z);
+    }
+    geo.computeVertexNormals();
+    return mesh(parent,geo,mat);
+  }
+
+  // Batch repeated parts with the same shape and finish into one draw call.
+  const sphere = new T.SphereGeometry(1,16,10);
+  const cylinder = new T.CylinderGeometry(1,1,1,24);
+  const cube = new T.BoxGeometry(1,1,1);
+  const batches = [];
+  function part(parent, shape, finish, x,y,z, w,h,d, rotation=0) {
+    let batch = batches.find(b=>b.parent===parent && b.shape===shape && b.finish===finish);
+    if (!batch) {
+      batch = {parent,shape,finish,matrices:[]};
+      batches.push(batch);
+    }
+    const m = new T.Matrix4().makeRotationY(rotation).scale(new V(w,h,d));
+    batch.matrices.push(m.setPosition(x,y,z));
+  }
+  function ball(parent, mat, x,y,z,r) { part(parent,sphere,mat,x,y,z,r,r,r); }
+  function disc(parent, mat, x,y,z,r,h) { part(parent,cylinder,mat,x,y,z,r,h,r); }
+
+  // Soft light around the wicks and tree lights, without additional scene lights.
+  const haze = surface(64);
+  const gradient = haze.createRadialGradient(32,32,0,32,32,32);
+  gradient.addColorStop(0,'rgba(255,212,98,.94)');
+  gradient.addColorStop(.28,'rgba(255,146,27,.37)');
+  gradient.addColorStop(1,'rgba(255,106,0,0)');
+  haze.fillStyle=gradient; haze.fillRect(0,0,64,64);
+  const halo = new T.MeshBasicMaterial({map:texture(haze), transparent:true,
+    blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide, toneMapped:false});
+  const glowPlane = new T.PlaneGeometry(1,1);
+  function glow(parent,x,y,z,size,angle=0) {
+    part(parent,glowPlane,halo,x,y,z,size,size,1,angle);
+  }
+
+  const lamp = group(left, 'Menorah');
+  disc(lamp,brass,0,.014,0,.172,.028);
+  cyl(lamp,0,.049,0,.096,.048,blue,'y',48,.163);
+  disc(lamp,gold,0,.079,0,.105,.016);
+  cyl(lamp,0,.107,0,.036,.044,navy,'y',36,.086);
+  disc(lamp,blue,0,.472,0,.025,.706);
+  ball(lamp,blue,0,.182,0,.053);
+  for (const y of [.133,.229,.30,.385,.47,.555,.65,.748])
+    disc(lamp,gold,0,y,0,.034,.014);
+
+  // Four nested U-shaped arms. All eight cups are level, with a raised shamash.
+  for (let k=1; k<=4; k++) {
+    const radius = k*.106;
+    const depth = k*.085 + .036;
+    grid(lamp,blue,12,52,(u,v)=>{
+      const a=tau*u, b=(v-.5)*Math.PI;
+      const r=.015*Math.cos(a);
+      return new V((radius+r)*Math.sin(b),.676-(depth+r)*Math.cos(b),.015*Math.sin(a));
+    });
+  }
+  const amber = material(0xff730e,.04,.37,1.8);
+  for (let n=-4; n<=4; n++) {
+    const x=n*.106, y=n===0 ? .84 : .676;
+    disc(lamp,gold,x,y,0,.023,.03);
+    disc(lamp,blue,x,y+.033,0,.016,.044);
+    disc(lamp,gold,x,y+.063,0,.035,.024);
+    disc(lamp,navy,x,y+.084,0,.032,.021);
+    disc(lamp,gold,x,y+.099,0,.037,.011);
+    disc(lamp,ivory,x,y+.169,0,.018,.13);
+    disc(lamp,brass,x,y+.24,0,.003,.018);
+    const lean=.009*Math.sin(2*n+1);
+    grid(lamp,amber,12,10,(u,v)=>{
+      const r=.019*Math.sin(Math.PI*Math.pow(v,.64));
+      return new V(x+lean*v*v-r*Math.sin(u*tau),y+.245+.084*v,r*Math.cos(u*tau));
+    });
+    part(lamp,sphere,light,x,y+.274,.009,.011,.023,.011);
+    glow(lamp,x,y+.285,.003,.188);
+  }
+
+  const top = group(left,'Dreidel');
+  top.position.set(.305,0,.095);
+  top.rotation.z=-.28;
+  const body = group(top,'Blue enamel and gold lettering');
+  body.rotation.y=-.48;
+  cyl(body,0,.053,0,.137, .106,gold,'y',4,0).rotation.y=Math.PI/4;
+  box(body,0,.195,0,.194,.18,.194,blue);
+  box(body,0,.293,0,.2,.018,.2,gold);
+  disc(body,gold,0,.349,0,.025,.102);
+  disc(body,blue,0,.402,0,.029,.014);
+  for (const [i,letter] of [...'נגהש'].entries()) {
+    const face=surface(192);
+    face.fillStyle='#ffda78';
+    face.strokeStyle='#fbc650'; face.lineWidth=6;
+    face.strokeRect(5,5,182,182);
+    face.font='bold 140px Arial, sans-serif';
+    face.textAlign='center'; face.textBaseline='middle';
+    face.fillText(letter,96,94);
+    const ink = new T.MeshBasicMaterial({map:texture(face),alphaTest:.45,toneMapped:false});
+    const a=i*Math.PI/2;
+    mesh(body,new T.PlaneGeometry(.19,.176),ink,.0974*Math.sin(a),.195,.0974*Math.cos(a)).rotation.y=a;
+  }
+
+  disc(tree,material(0x733c1f,.04,.72),0,.21,0,.064,.42);
+  const pine = [0x004022,0x00562e,0x00683a,0x00723c].map(color=>material(color,.04,.68,.13));
+  // Overlapping skirts with fluted, drooping tips and staggered branch ends.
+  for (const finish of pine) finish.side=T.DoubleSide;
+  cyl(tree,0,.925,0,.012,1.33,pine[0],'y',40,.354);
+  const tiers = 8;
+  for (let k=0; k<tiers; k++) {
+    const tips=32-2*k, base=.282+.16*k, radius=.465-.047*k;
+    const length=k===tiers-1 ? .306 : .396;
+    grid(tree,pine[Math.floor(k/2)],tips*6,8,(u,v)=>{
+      const a=-tau*u, phase=a*tips+k*2.3;
+      const lobe=.5+.5*Math.cos(phase);
+      const tip=lobe*(.78+.22*Math.cos(a*7+k))+.16*Math.sin(phase*3);
+      const taper=k===tiers-1 ? 1-v : (1-.25*v-.75*v**3)*(1-.29*length*v/radius);
+      const r=radius*taper*(.942+.085*tip+.017*Math.cos(a*9));
+      const y=base+length*v-.055*tip*(1-v)**3;
+      return new V(r*Math.sin(a),y,r*Math.cos(a));
+    });
+  }
+
+  // Wind a red sash and a fine string of lights around the boughs.
+  const turns=3.45;
+  function spiral(t, offset=0) {
+    const a=t*tau*turns-2.5;
+    const y=.328+1.22*t+.024*Math.cos(a*2);
+    const r=.48-.299*(y-.28)+offset;
+    return new V(r*Math.sin(a),y,r*Math.cos(a));
+  }
+  const ribbon=material(0xf20c29,.26,.32,.21);
+  ribbon.side=T.DoubleSide;
+  grid(tree,ribbon,224,6,(t,v)=>{
+    const p=spiral(t,.006*Math.sin(v*Math.PI)-.01*v);
+    p.y+=(v-.5)*.036;
+    return p;
+  });
+  const baubles = [red,gold,blue,material(0xf2f6ff,.62,.19,.12)];
+  for (let i=0; i<86; i++) {
+    const t=1-Math.sqrt(1-i/86), a=t*tau*turns-2.5;
+    const p=spiral(t,.006);
+    ball(tree,light,p.x,p.y-.032,p.z,.0105);
+    glow(tree,p.x,p.y-.032,p.z,.091,a);
+  }
+  for (let k=0; k<7; k++) {
+    const count=11-k;
+    for (let i=0; i<count; i++) {
+      const a=(i/count+.37*k)*tau;
+      const y=.367+.164*k+.034*Math.sin(3*a+k);
+      const r=.419-.047*k, size=.038-.0016*k;
+      const x=r*Math.sin(a), z=r*Math.cos(a);
+      ball(tree,baubles[(i+3*k)%4],x,y,z,size);
+      disc(tree,gold,x,y+size,z,size*.35,.015);
+    }
+  }
+  // Pinched points on a double pyramid give the star ten reflective facets per side.
+  const star = new T.CylinderGeometry(0,.14,.054,10,1,true);
+  const pos = star.attributes.position;
+  for (let i=0; i<pos.count; i++) {
+    if ((i % 11) % 2 === 1) pos.setXYZ(i,pos.getX(i)*.46,pos.getY(i),pos.getZ(i)*.46);
+  }
+  star.computeVertexNormals();
+  const gilded=material(0xffc229,.62,.24,.46);
+  gilded.flatShading=true;
+  for (const side of [-1,1]) {
+    const half=mesh(tree,star,gilded,0,1.805,side*.027);
+    half.rotation.x=side*Math.PI/2;
+    if (side===1) half.rotation.y=Math.PI;
+  }
+  disc(tree,gold,0,1.719,0,.018,.134);
+  glow(tree,0,1.805,0,.46);
+
+  const satin=material(0xffbf40,.55,.28,.23);
+  satin.side=T.DoubleSide;
+  function gift(x,z,w,h,angle,paper,trim) {
+    const giftBox=group(tree,'Gift');
+    giftBox.position.set(x,0,z); giftBox.rotation.y=angle;
+    box(giftBox,0,h/2,0,w,h,w,paper);
+    box(giftBox,0,h-.017,0,w+.009,.037,w+.009,paper);
+    box(giftBox,0,h/2,0,w*.17,h+.005,w+.012,trim);
+    box(giftBox,0,h/2,0,w+.012,h+.006,w*.17,trim);
+    for (const side of [-1,1]) {
+      grid(giftBox,trim,24,1,(u,v)=>{
+        const a=tau*u;
+        return new V(side*w*.156*(1-Math.cos(a)),h+.016+w*(.063*(1-Math.cos(a))+.075*Math.sin(a)+(v-.5)*.051),(v-.5)*w*.16+.06*w*Math.sin(a));
+      });
+    }
+    ball(giftBox,trim,0,h+.022,0,.027);
+  }
+  gift(-.329,.209,.232,.198,-.24,red,satin);
+  gift(.303,.204,.221,.228,.26,blue,satin);
+  gift(.069,.347,.252,.167,-.13,red,satin);
+  gift(-.159,.382,.147,.127,.21,ivory,ribbon);
+
+  for (const {parent,shape,finish,matrices} of batches) {
+    const batch = new T.InstancedMesh(shape,finish,matrices.length);
+    matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
+    parent.add(batch);
+  }
+
+  // Align the display with the reset camera. Keep its feet on the floor on phones.
+  display.rotation.y=Math.atan(.182);
+  function layout(aspect) {
+    const spread=clamp((aspect-.56)/.82,0,1);
+    const scale=.56+.44*spread;
+    const offset=.96+.40*spread;
+    left.position.x=-offset;
+    tree.position.x=offset;
+    left.scale.setScalar(scale);
+    tree.scale.setScalar(scale);
+    return 2*(offset+.615*scale);
+  }
+  return {display, layout};
+}
+const holidays = buildHolidayScene();
+
 const rainColumnCount = 192;
 const rainRowCount = 480;
 const rainRadius = 6.6;
@@ -4586,7 +4829,7 @@ function resize(){
   const vFov=T.MathUtils.degToRad(camera.fov);
   const availY=Math.max(.51,(h-reserve)/h);
   const targetHeight=height*1.16/availY;
-  const targetWidth=1.38/Math.max(.1,camera.aspect);
+  const targetWidth=holidays.layout(camera.aspect)/Math.max(.1,camera.aspect);
   const next=Math.max(targetHeight,targetWidth)/(2*Math.tan(vFov/2));
   const previousFit=fitDistance;
   fitDistance=next;
@@ -4623,7 +4866,12 @@ function hit(e){
   const r=canvas.getBoundingClientRect();
   pointer.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);
   raycaster.setFromCamera(pointer,camera);
-  return raycaster.intersectObjects(stand.children,true)[0];
+  const signHit=raycaster.intersectObjects(stand.children,true)[0];
+  if (!signHit) return;
+  // From side views a decoration can obscure the sign. Ignore taps through it.
+  const cover=raycaster.intersectObject(holidays.display,true)
+    .find(hit=>!hit.object.material.transparent);
+  if (!cover || cover.distance>signHit.distance) return signHit;
 }
 let first=null;const pressed=new Set();
 canvas.addEventListener('pointerdown',e=>{
